@@ -1,0 +1,38 @@
+# Git & GitHub
+.git/
+.github/
+.gitignore
+.gitattributes
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# IDEs & OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Docker / deployment / auxiliary files
+# Note: sandbox/ is intentionally kept in the build context so LuaContainerManager.ensure_image()
+# can build a local sandbox image if SANDBOX_IMAGE has no registry prefix.
+Dockerfile
+.dockerignore
+docker-compose.yml
+monitor.sh
+skills/
+*.md

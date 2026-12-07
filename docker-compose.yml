@@ -1,0 +1,17 @@
+services:
+  luaboxbot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: luaboxbot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      # Проброс сокета для управления дочерними песочницами через Docker хоста
+      - /var/run/docker.sock:/var/run/docker.sock
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

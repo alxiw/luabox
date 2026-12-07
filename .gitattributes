@@ -1,0 +1,21 @@
+# Делаем поведение Git одинаковым для всех ОС:
+# При коммите файлы приводятся к LF, при чекауте — к системным окончаниям строк
+* text=auto
+
+# Явно указываем, что текстовые файлы кода должны быть строго с LF в репозитории
+*.js text eol=lf
+*.ts text eol=lf
+*.json text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+
+# Для специфичных файлов Windows (если они есть) можно оставить CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Бинарные файлы (картинки, архивы) Git трогать не должен
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
