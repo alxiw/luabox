@@ -1,0 +1,16 @@
+[project]
+name = "luabox"
+version = "0.1.0"
+description = "A stateful, container-isolated interactive Lua 5.4 REPL sandbox for Telegram."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "aiogram>=3.13.0",
+    "docker>=7.1.0",
+    "pydantic-settings>=2.5.0",
+]
+
+[tool.uv]
+package = false
