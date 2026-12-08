@@ -91,19 +91,25 @@ while true do
                     end
                 end, "", 1000)
 
-                local success, result = pcall(chunk)
+                local results = table.pack(pcall(chunk))
+                local success = results[1]
                 debug.sethook() -- Снимаем хук после выполнения
 
                 if not success then
-                    if result == EXIT_SIGNAL then
+                    local err = results[2]
+                    if err == EXIT_SIGNAL then
                         session_env = create_session()
                         collectgarbage("collect")
                         table.insert(output, "Session has been reset.\n")
                     else
-                        table.insert(output, "[Error] " .. tostring(result) .. "\n")
+                        table.insert(output, "[Error] " .. tostring(err) .. "\n")
                     end
-                elseif result ~= nil then
-                    table.insert(output, tostring(result) .. "\n")
+                elseif results.n > 1 then
+                    local ret_parts = {}
+                    for i = 2, results.n do
+                        table.insert(ret_parts, tostring(results[i]))
+                    end
+                    table.insert(output, table.concat(ret_parts, "\t") .. "\n")
                 end
 
                 -- Предупреждение о высоком потреблении RAM внутри Lua

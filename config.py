@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     bot_token: str = Field(..., alias="BOT_TOKEN")
 
     # Настройки Docker-песочницы
-    sandbox_image: str = Field(default="luabox-sandbox:1.0", alias="SANDBOX_IMAGE")
+    sandbox_image: str = Field(default="luabox-sandbox:latest", alias="SANDBOX_IMAGE")
     container_mem_limit: str = Field(default="64m", alias="CONTAINER_MEM_LIMIT")
     container_ttl_minutes: int = Field(default=15, alias="CONTAINER_TTL_MINUTES")
     cleanup_interval_seconds: int = Field(default=60, alias="CLEANUP_INTERVAL_SECONDS")

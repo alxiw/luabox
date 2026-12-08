@@ -5,7 +5,9 @@ import sys
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ChatAction, ParseMode
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
+from aiogram.types import ReactionTypeEmoji
 
 from config import config
 from container_manager import LuaContainerManager
@@ -88,8 +90,27 @@ async def handle_lua_code(message: types.Message):
 
     # Разбивка и отправка ответа
     messages = format_lua_output(raw_output)
+    if not messages:
+        if exit_code == 0:
+            try:
+                await message.react([ReactionTypeEmoji(emoji="👌")])
+            except TelegramAPIError as exc:
+                logger.debug("Failed to set reaction for chat_id=%d: %s", chat_id, exc)
+                await message.answer("👌")
+        else:
+            await message.answer(f"⚠️ <b>Execution failed</b> (exit code {exit_code}).")
+        return
+
     for part in messages:
-        await message.answer(part)
+        try:
+            await message.answer(part)
+        except TelegramAPIError as exc:
+            err_lower = str(exc).lower()
+            if "empty" in err_lower:
+                logger.warning("Telegram rejected empty formatted output, using fallback: %s", exc)
+                await message.answer('<pre><code class="language-lua">-- (empty line)</code></pre>')
+            else:
+                raise
 
 
 async def on_startup():

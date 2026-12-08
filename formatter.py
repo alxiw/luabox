@@ -44,10 +44,16 @@ def _split_into_chunks(text: str, max_chunk_size: int = CHUNK_SIZE) -> List[str]
 def format_lua_output(output: str) -> List[str]:
     """
     Форматирует сырой stdout/stderr в список сообщений с подсветкой Lua-кода.
+    Возвращает пустой список, если вывод полностью отсутствует.
     """
-    cleaned = output.strip()
-    if not cleaned:
-        return ["<i>[Empty output]</i>"]
+    if not output:
+        return []
+
+    if not output.strip():
+        line_count = max(1, output.count("\n"))
+        cleaned = "-- (empty line)" if line_count == 1 else f"-- ({line_count} empty lines)"
+    else:
+        cleaned = output.rstrip()
 
     chunks = _split_into_chunks(cleaned)
     total_parts = len(chunks)
