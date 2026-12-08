@@ -1,4 +1,4 @@
-name: Build & Push Bot Image
+name: Build & Deploy LuaBox
 
 on:
   push:
@@ -12,6 +12,17 @@ on:
       - main
       - master
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional custom image tag (e.g. 1.0.0)"
+        required: false
+        default: ""
+        type: string
+      deploy:
+        description: "Deploy to VPS after build"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,10 +34,24 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image_tag: ${{ steps.tag.outputs.image_tag }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
+
+      - name: Resolve image tag
+        id: tag
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            echo "image_tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "image_tag=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "image_tag=latest" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -50,6 +75,7 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/luabox-bot
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.tag.outputs.image_tag }},enable=${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '') }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
@@ -65,3 +91,87 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=bot
           cache-to: type=gha,mode=max,scope=bot
+
+  build-sandbox:
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && (inputs.deploy || inputs.tag != ''))
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-sandbox.yml
+    with:
+      tag: ${{ inputs.tag }}
+    secrets: inherit
+
+  deploy:
+    needs: [build-bot, build-sandbox]
+    if: >-
+      always() &&
+      needs.build-bot.result == 'success' &&
+      (needs.build-sandbox.result == 'success' || needs.build-sandbox.result == 'skipped') &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.deploy))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validate deployment configuration
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          BOT_TAG: ${{ needs.build-bot.outputs.image_tag }}
+        run: |
+          for var in VPS_HOST VPS_USER VPS_SSH_KEY BOT_TAG; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing required secret/value: $var"
+              exit 1
+            fi
+          done
+
+      - name: Deploy to VPS over SSH
+        shell: bash
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_DEPLOY_DIR: ${{ secrets.VPS_DEPLOY_DIR || '/opt/luabox' }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+          BOT_TAG: ${{ needs.build-bot.outputs.image_tag }}
+          GITHUB_OWNER: ${{ github.repository_owner }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh -i ~/.ssh/deploy_key \
+            -p "$VPS_PORT" \
+            -o StrictHostKeyChecking=accept-new \
+            "${VPS_USER}@${VPS_HOST}" \
+            "BOT_TAG='${BOT_TAG}' DEPLOY_DIR='${VPS_DEPLOY_DIR}' GITHUB_OWNER='${GITHUB_OWNER}' GHCR_TOKEN='${GHCR_TOKEN}' bash -s" << 'EOF'
+            set -euo pipefail
+
+            OWNER_LC=$(printf '%s' "$GITHUB_OWNER" | tr '[:upper:]' '[:lower:]')
+            cd "$DEPLOY_DIR"
+
+            if [ -n "${GHCR_TOKEN}" ]; then
+              printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$OWNER_LC" --password-stdin
+            fi
+
+            if [ -f .env ]; then
+              if grep -q '^BOT_TAG=' .env; then
+                sed -i "s/^BOT_TAG=.*/BOT_TAG=${BOT_TAG}/" .env
+              else
+                printf '\nBOT_TAG=%s\n' "${BOT_TAG}" >> .env
+              fi
+            else
+              printf 'BOT_TAG=%s\n' "${BOT_TAG}" > .env
+            fi
+
+            docker compose pull
+            docker pull "ghcr.io/${OWNER_LC}/luabox-sandbox:${BOT_TAG}"
+
+            docker ps -aq --filter "name=^lua_user_" | xargs -r docker rm -f
+
+            docker compose up -d --remove-orphans
+            docker image prune -f
+          EOF

@@ -1,5 +1,6 @@
 services:
   luaboxbot:
+    # image: ghcr.io/alxiw/luabox-bot:${BOT_TAG:-latest} # (instead of build section below for production)
     build:
       context: .
       dockerfile: Dockerfile
@@ -7,8 +8,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    # environment: # (additionally for production)
+      # SANDBOX_IMAGE: ghcr.io/alxiw/luabox-sandbox:${BOT_TAG:-latest}
     volumes:
-      # Проброс сокета для управления дочерними песочницами через Docker хоста
+      # Mounts the Docker socket to manage child sandboxes via the host Docker daemon
       - /var/run/docker.sock:/var/run/docker.sock
     logging:
       driver: "json-file"

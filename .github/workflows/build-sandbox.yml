@@ -18,17 +18,24 @@ on:
   release:
     types:
       - published
+  workflow_call:
+    inputs:
+      tag:
+        description: "Optional custom image tag (e.g. 1.0.0)"
+        required: false
+        default: ""
+        type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional custom image tag (e.g. 1.0)"
+        description: "Optional custom image tag (e.g. 1.0.0)"
         required: false
         default: ""
         type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.event_name != 'release' }}
 
 jobs:
   build-sandbox:
@@ -39,7 +46,19 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
+
+      - name: Resolve image tag
+        id: tag
+        shell: bash
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            echo "image_tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "image_tag=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "image_tag=" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -62,8 +81,8 @@ jobs:
           images: |
             ghcr.io/${{ github.repository_owner }}/luabox-sandbox
           tags: |
-            type=raw,value=latest,enable=${{ github.event_name != 'pull_request' }}
-            type=raw,value=${{ inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' }}
+            type=raw,value=latest,enable=${{ github.event_name != 'pull_request' && (github.ref_type == 'branch' || github.event_name == 'release') }}
+            type=raw,value=${{ steps.tag.outputs.image_tag }},enable=${{ steps.tag.outputs.image_tag != '' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
