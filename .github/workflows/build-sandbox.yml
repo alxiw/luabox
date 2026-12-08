@@ -34,8 +34,8 @@ on:
         type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' && github.event_name != 'release' }}
+  group: build-sandbox-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && github.event_name != 'release' && github.event_name != 'workflow_call' }}
 
 jobs:
   build-sandbox:
